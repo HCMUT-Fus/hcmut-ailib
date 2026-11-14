@@ -194,8 +194,10 @@ Open **http://localhost:8501**. The first load takes about 15 s; after that each
 nearly instant. Press **Ctrl+C** to stop.
 
 Things to try:
-- Search for `mixing two languages within one conversation`. The top result should be
-  *A Survey of Code-switching*.
+- Search for `recommendation systems that explain their suggestions` in *Dense Semantic* mode,
+  then switch to *Lexical Baseline (Okapi BM25)*: the semantic top results are about explanations,
+  the keyword top results are not. (The v1.0 example "mixing two languages within one
+  conversation" → *A Survey of Code-switching* only holds for `all-MiniLM-L6-v2` on 1,000 papers.)
 - Use the sidebar filters: Top-K, year range, category, author.
 - On a result card, open "Cite this paper" and copy the BibTeX.
 - Click "Find similar", then open the "Similar papers" tab.

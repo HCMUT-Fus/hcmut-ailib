@@ -10,14 +10,14 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 URL = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8501"
-OUT = Path(__file__).resolve().parent / "screenshots"
-QUERY = "detecting misinformation on social media"
+OUT = Path(__file__).resolve().parent / "screenshots"  # README uses search_dark.png
+QUERY = "recommendation systems that explain their suggestions"
 
 OUT.mkdir(exist_ok=True)
 with sync_playwright() as p:
     browser = p.chromium.launch(channel="msedge")
-    for scheme in ("light",):
-        page = browser.new_page(viewport={"width": 1400, "height": 1100}, color_scheme=scheme)
+    for scheme in ("dark",):
+        page = browser.new_page(viewport={"width": 1400, "height": 1130}, color_scheme=scheme)
         page.goto(URL)
         box = page.get_by_placeholder("e.g. transfer learning")
         box.wait_for(timeout=120_000)

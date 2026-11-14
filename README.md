@@ -8,17 +8,19 @@
 Built for CO2001 – Professional Skills for Engineers, Faculty of Computer Science and Engineering, HCMUT.
 
 Library catalogues match the exact words you type. HCMUT-AILib matches *meaning*. Ask
-"mixing two languages within one conversation" and it finds *A Survey of Code-switching*,
-even though the two share almost no words. Everything runs on an ordinary laptop
+"recommendation systems that explain their suggestions" and the top results are
+*Designing Explanations for Group Recommender Systems* and *Measuring "Why" in Recommender
+Systems*, while keyword search first returns papers that merely share the word "recommendation".
+Everything runs on an ordinary laptop
 (no GPU, no paid API, no data leaves your machine).
 
-![Search page](docs/screenshots/search_light.png)
+![Search page](docs/screenshots/search_dark.png)
 
 ## Features
 
 - **Semantic & Hybrid search** over 10,000 open-access arXiv papers across 17 AI & Computer Science categories (2021–2025)
 - **Retrieval modes**:
-  - **Hybrid Search (Default)**: Combines Dense Vector and BM25 lexical scoring via Reciprocal Rank Fusion (RRF)
+  - **Hybrid Search**: best on BEIR-SciFact. Combines Dense Vector and BM25 lexical scoring via Reciprocal Rank Fusion (RRF)
   - **Cross-Encoder Re-ranking (Optional)**: 2-stage precision re-ranking of top candidates with `cross-encoder/ms-marco-MiniLM-L-2-v2` (~30 ms overhead)
   - **Semantic Vector Search**: Pure dense representation matching conceptual meaning
   - **Keyword Search (BM25)**: Lexical baseline enhanced with **BM25 Title Weighting** (doubles term frequency for title hits)
@@ -29,12 +31,17 @@ even though the two share almost no words. Everything runs on an ordinary laptop
 - **Filters**: number of results (1–20), publication year, 17 arXiv categories, author
 - **Paper cards**: match score with descriptive tooltips, category badges, key terms, abstract preview & full expander, PDF / arXiv / DOI links
 - **Find similar papers**: featuring curated popular papers and recent session history dropdown
-- Light and dark themes; zero external telemetry, zero API fees, local-first privacy
+- **Reading list**: save papers during a session and export their citations in batch
+- **Corpus & Benchmark tab**: corpus statistics and the BM25 vs Semantic vs Hybrid results inside the app
+- Dark-mode research workbench (5 tabs); zero external telemetry, zero API fees, local-first privacy
 
-## Results (v1.0.0)
+## Results
 
-Measured on a 2-core Intel i3-1115G4 laptop with 8 GB RAM, using a 30-query benchmark
-([protocol](docs/benchmark_protocol.md), [raw results](reports/results/evaluation.json)):
+Measured on a 2-core Intel i3-1115G4 laptop with 8 GB RAM, no GPU.
+
+### Controlled benchmark (v1.0.0, 1,000 papers, `all-MiniLM-L6-v2`)
+
+30 natural-language queries ([protocol](docs/benchmark_protocol.md)):
 
 | | HCMUT-AILib | BM25 keyword baseline | Target |
 | --- | ---: | ---: | ---: |
@@ -46,6 +53,28 @@ Measured on a 2-core Intel i3-1115G4 laptop with 8 GB RAM, using a 30-query benc
 
 The benchmark's relevance labels are a first pass that the QA lead still has to review.
 See the [final evaluation report](reports/final_evaluation.pdf) for the method and its limitations.
+
+### Scaled to 10,000 papers
+
+| | 1k papers | 10k papers (Hybrid) |
+| --- | ---: | ---: |
+| Index build from `.npz` cache | 3.9 s | ~90 s |
+| Query latency (mean) | 13.6 ms | 24.1 ms |
+| Memory (RSS) | 577 MB | ~680 MB |
+| MRR on the 30 queries* | 0.911 | 0.624 |
+
+\*The 30 queries' labels only cover the original 1,000 papers; in the larger corpus, newly
+indexed relevant papers count as misses. Recall@10 stays at ~0.82. Details: [TCP.md](TCP.md).
+
+### Standard benchmark: BEIR-SciFact (5,183 abstracts, 300 test queries)
+
+| Pipeline (`mdbr-leaf-ir`, 384-D) | nDCG@10 | MRR | Recall@10 |
+| --- | ---: | ---: | ---: |
+| BM25 keyword baseline | 0.641 | 0.611 | 0.763 |
+| Dense (semantic) | 0.634 | 0.611 | 0.752 |
+| **Hybrid RRF** | **0.671** | **0.644** | **0.793** |
+
+Raw results: [reports/results/](reports/results/). Reproduce with `python -m src.evaluate --scifact`.
 
 ## Quick start (Windows)
 
@@ -71,7 +100,8 @@ python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
 
 # 4. Build the local vector index from the included dataset
-#    (Required once after cloning; takes ~1 min and downloads the 90 MB model once)
+#    (Required once after cloning. The first run downloads the model and encodes the 10,000 papers
+#    on CPU (~10 min on a 2-core laptop, cached to `data/raw/*.npz`); later rebuilds take ~90 s or less)
 .venv\Scripts\python -m src.indexer
 
 # 5. Run the web app, then open http://localhost:8501
@@ -96,7 +126,7 @@ python -m venv .venv
 .venv\Scripts\python -m ruff check src tests --select E9,F    # syntax & lint check (same as CI)
 .venv\Scripts\python -m src.evaluate                          # full benchmark: MRR, P@5, latency, memory, PCA figure
 .venv\Scripts\python -m src.evaluate --scifact                # evaluate on BEIR-SciFact dataset (300 test queries)
-.venv\Scripts\python -m src.indexer --model MongoDB/mdbr-leaf-ir --dim 384 # build index with MongoDB/mdbr-leaf-ir (384D)
+.venv\Scripts\python -m src.indexer --model sentence-transformers/all-MiniLM-L6-v2  # build with the v1.0 model (default is MongoDB/mdbr-leaf-ir, 384-D)
 .venv\Scripts\python reports/build_reports.py                 # rebuild PDF reports (requires Microsoft Edge)
 .venv\Scripts\python docs/draw_architecture.py                # regenerate docs/architecture.png
 .venv\Scripts\python -m src.ingest                            # re-download papers from arXiv (changes dataset & invalidates benchmark labels)
@@ -123,21 +153,21 @@ python -m venv .venv
 | Layer | Module | What it does |
 | --- | --- | --- |
 | Ingestion | [src/ingest.py](src/ingest.py) | arXiv API → normalized JSON ([schema](docs/data_schema.md)) |
-| Vector index | [src/indexer.py](src/indexer.py) | `all-MiniLM-L6-v2` embeddings → ChromaDB (cosine, HNSW) |
-| Retrieval | [src/search_engine.py](src/search_engine.py) | query embedding, top-k search, filters, find-similar |
+| Vector index | [src/indexer.py](src/indexer.py) | `mdbr-leaf-ir` (384-D) embeddings, `.npz` cache → ChromaDB (cosine, HNSW) |
+| Retrieval | [src/search_engine.py](src/search_engine.py), [src/text_utils.py](src/text_utils.py) | semantic / BM25 / hybrid (RRF) search, optional cross-encoder, filters, find-similar, accent-insensitive author index |
 | Assistant | [src/citations.py](src/citations.py), [src/keywords.py](src/keywords.py) | citations, key terms |
-| Presentation | [src/app.py](src/app.py) | Streamlit dashboard |
-| Evaluation | [src/evaluate.py](src/evaluate.py), [src/lexical_baseline.py](src/lexical_baseline.py) | benchmark vs BM25 |
+| Presentation | [src/app.py](src/app.py) | Streamlit dark-mode workbench |
+| Evaluation | [src/evaluate.py](src/evaluate.py), [src/lexical_baseline.py](src/lexical_baseline.py), [src/metrics.py](src/metrics.py) | benchmark vs BM25 (own 30 queries + BEIR-SciFact) |
 
 ## Repository layout
 
 ```
 .github/            CI workflow, PR and issue templates
-data/raw/           arxiv_sample_1000.json (committed)
+data/raw/           arxiv_sample_1000.json, arxiv_sample_10000.json (committed)
 data/processed/     vector_index/ (generated, git-ignored)
 docs/               architecture, mind maps, wireframes, test plan, benchmark protocol,
                     meeting minutes, usability (SUS) kit, defence Q&A, release notes
-reports/            outline_report.pdf (W3), ethics_legal_audit.pdf (W4), final_evaluation.pdf (W7)
+reports/            outline_report.pdf (W3), ethics_legal_audit.pdf (W4), final_evaluation.pdf (W7), results/ (benchmark JSON)
 src/                application code
 tests/              pytest suite + benchmark queries and judging pool
 ```
@@ -152,10 +182,15 @@ tests/              pytest suite + benchmark queries and judging pool
 | Trần Kiện Đông | QA, Ethics & Compliance Lead |
 
 
+## Deployment
+
+A `Dockerfile` (Hugging Face Spaces, Docker SDK, CPU tier) is included; it builds the index at image build time and serves Streamlit on port 7860. Note that a hosted instance receives users' queries, so the "nothing leaves your machine" guarantee applies to local runs only.
+
 ## Limitations
 
 - The model is English-only; Vietnamese queries work poorly.
-- The sample has 1,000 papers, all submitted in early January of each year. A missing result does not mean the literature does not exist.
+- The index covers 10,000 papers (titles and abstracts only, no full text), sampled from the arXiv API and skewed towards early-year submissions. A missing result does not mean the literature does not exist.
+- The 30-query benchmark is small (sign test p = 0.057) and its labels only cover the original 1,000 papers; BEIR-SciFact is the more reliable check for the 10k system.
 - Match scores rank results within one query; they are not comparable across queries.
 
 ## License and acknowledgements
