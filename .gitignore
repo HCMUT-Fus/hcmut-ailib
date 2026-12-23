@@ -14,6 +14,7 @@ venv/
 data/processed/
 data/benchmarks/
 *.npz
+!data/raw/arxiv_embeddings_10000_leaf384.npz
 
 # Report build intermediates
 reports/src/*.html

@@ -690,6 +690,12 @@ def inject_styles() -> None:
 
 @st.cache_resource(show_spinner="Loading 384-D neural embeddings and vector index…")
 def get_engine() -> SearchEngine:
+    client = indexer.open_client(indexer.INDEX_DIR)
+    if indexer.COLLECTION not in [c.name for c in client.list_collections()]:
+        # Auto-hydrate ChromaDB from committed .npz cache on fresh cloud hosts (e.g. Streamlit Cloud).
+        papers = ingest.load()
+        cache_path = indexer.get_embeddings_cache_path(ingest.OUTPUT_PATH, model_name=indexer.MODEL_NAME)
+        indexer.build_index(papers, indexer.INDEX_DIR, cache_path=cache_path)
     return SearchEngine()
 
 
