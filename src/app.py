@@ -181,14 +181,19 @@ def inject_styles() -> None:
 
         /* Centered Loading Embeddings Splash Screen for Initial Cache Load */
         .stCacheSpinner {
+            position: fixed !important;
+            inset: 0 !important;
+            z-index: 9999 !important;
             display: flex !important;
             flex-direction: column !important;
             align-items: center !important;
             justify-content: center !important;
-            margin: 14vh auto 0 auto !important;
+            margin: auto !important;
             padding: 3rem 2.8rem 2.6rem 2.8rem !important;
             max-width: 580px !important;
-            width: 90% !important;
+            width: 90vw !important;
+            height: fit-content !important;
+            max-height: 90vh !important;
             border-radius: 22px !important;
             background:
                 radial-gradient(circle at 50% 0%, rgba(56, 189, 248, 0.2) 0%, transparent 65%),
@@ -203,7 +208,6 @@ def inject_styles() -> None:
             backdrop-filter: blur(20px) !important;
             animation: loaderPulseGlow 3s ease-in-out infinite, cardEntrance 0.45s cubic-bezier(0.2, 0.9, 0.3, 1) !important;
             text-align: center !important;
-            position: relative !important;
         }
 
         .stCacheSpinner::before {
